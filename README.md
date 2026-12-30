@@ -1,6 +1,8 @@
 # Shadow Reminders
 
-A lightweight, standalone WoW Forever (`Interface: 16001`) addon (split out from ShadowUI) that displays compact reminder boxes for missing buffs, consumables, low-rank spell casts, group class buffs, and Paladin blessings.
+An optional **ShadowUI** extension for WoW Forever (`Interface: 16001`) that displays compact reminder boxes for missing buffs, consumables, low-rank spell casts, group class buffs, and Paladin blessings.
+
+Requires **ShadowUI** (`## Dependencies: ShadowUI`). Inherits ShadowUI's Lorti drop-shadow chrome, chat font, Layout Edit Mode drag/scale overlays, and integrates its settings directly into `/sui` -> **Reminders**.
 
 ## Features
 
@@ -24,11 +26,13 @@ A lightweight, standalone WoW Forever (`Interface: 16001`) addon (split out from
 - **Secret-Value Safe**:
   - Never registers `COMBAT_LOG_EVENT_UNFILTERED`, never walks the aura list, and respects `C_Secrets.ShouldAurasBeSecret` / `issecretvalue` / `issecrettable`.
 
-## Slash Commands (`/sremind` or `/shadowreminders`)
+## Configuration & Slash Commands
 
-- `/sremind` — Open the configuration window.
-- `/sremind unlock` (or `move` / `edit`) — Unlock both boxes to drag and mouse-wheel scale.
-- `/sremind lock` — Lock boxes in place.
+Configure inside `/sui` under **Reminders**, or use `/sremind` (`/shadowreminders`) shortcuts:
+
+- `/sremind` — Open `/sui` directly to the **Reminders** panel.
+- `/sremind edit` (or `unlock` / `move`) — Enter ShadowUI Layout Edit Mode to drag and scale boxes.
+- `/sremind lock` — Exit ShadowUI Layout Edit Mode.
 - `/sremind toggle` / `on` / `off` — Enable or disable reminders.
 - `/sremind scale <0.5-2.5>` — Set Missing box scale.
 - `/sremind blessings <0.5-2.5>` — Set Paladin Blessings box scale.

@@ -1,10 +1,11 @@
 ## Interface: 16001
 ## Title: Shadow Reminders
 ## IconTexture: Interface\Icons\Spell_Shadow_Shadowform
-## Notes: Lightweight WoW Forever missing-buff, consumable, low-rank spell, group class buff, and Paladin blessings reminder boxes (/sremind).
+## Notes: Optional ShadowUI extension for missing buffs, consumables, low-rank spells, group class buffs, and Paladin blessings (/sui -> Reminders, /sremind).
 ## Author: Parker Westfall
-## Version: 0.1.0
+## Version: 0.2.0
 ## Category: Buffs & Debuffs
+## Dependencies: ShadowUI
 ## SavedVariables: ShadowRemindersDB
 
 core\init.lua

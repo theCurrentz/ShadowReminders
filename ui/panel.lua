@@ -1503,8 +1503,9 @@ function Addon:RemindAnchor()
   return point, x, y
 end
 
-function Addon:PersistRemindAnchor(frame, skipSnap)
-  if not self.editMode or not frame or not self.RelativeScreenAnchor then
+function Addon:PersistRemindAnchor(frame, skipSnap, force)
+  if (not force and not (self.IsEditMode and self:IsEditMode() or self.editMode))
+      or not frame or not self.RelativeScreenAnchor then
     return
   end
   local scale = frameScale(frame)
@@ -1539,8 +1540,9 @@ function Addon:PersistRemindAnchor(frame, skipSnap)
   end
 end
 
-function Addon:PersistRemindScale(frame, scale)
-  if not self.editMode or not frame then
+function Addon:PersistRemindScale(frame, scale, force)
+  if (not force and not (self.IsEditMode and self:IsEditMode() or self.editMode))
+      or not frame then
     return
   end
   local clamped = clampScale(scale)
@@ -1552,7 +1554,7 @@ function Addon:PersistRemindScale(frame, scale)
   if frame.SetScale then
     frame:SetScale(clamped)
   end
-  self:PersistRemindAnchor(frame, true)
+  self:PersistRemindAnchor(frame, true, force)
 end
 
 local function placeFrame(frame)
@@ -1682,8 +1684,9 @@ function Addon:BlessingsAnchor()
   return point, x, y
 end
 
-function Addon:PersistBlessingsAnchor(frame, skipSnap)
-  if not self.editMode or not frame or not self.RelativeScreenAnchor then
+function Addon:PersistBlessingsAnchor(frame, skipSnap, force)
+  if (not force and not (self.IsEditMode and self:IsEditMode() or self.editMode))
+      or not frame or not self.RelativeScreenAnchor then
     return
   end
   local scale = frameScale(frame)
@@ -1718,8 +1721,9 @@ function Addon:PersistBlessingsAnchor(frame, skipSnap)
   end
 end
 
-function Addon:PersistBlessingsScale(frame, scale)
-  if not self.editMode or not frame then
+function Addon:PersistBlessingsScale(frame, scale, force)
+  if (not force and not (self.IsEditMode and self:IsEditMode() or self.editMode))
+      or not frame then
     return
   end
   local clamped = clampScale(scale)
@@ -1731,7 +1735,7 @@ function Addon:PersistBlessingsScale(frame, scale)
   if frame.SetScale then
     frame:SetScale(clamped)
   end
-  self:PersistBlessingsAnchor(frame, true)
+  self:PersistBlessingsAnchor(frame, true, force)
 end
 
 local function placeBlessingsFrame(frame)
@@ -1878,70 +1882,6 @@ local function paintBlessings(frame, data)
     boxHeight = ICON + PAD * 2
   end
   frame:SetSize(boxWidth, boxHeight)
-end
-
-local function attachDragHandlers(frame, persistAnchorFn, scaleGetterFn, persistScaleFn)
-  if frame._srDragWired then
-    return
-  end
-  frame._srDragWired = true
-  frame:SetMovable(true)
-  frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", function(self)
-    if not Addon.editMode then
-      return
-    end
-    self._shadowUIDragging = true
-    self:StartMoving()
-  end)
-  frame:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    self._shadowUIDragging = false
-    if Addon.editMode and persistAnchorFn then
-      persistAnchorFn(Addon, self)
-    end
-  end)
-  frame:SetScript("OnMouseWheel", function(self, delta)
-    if not Addon.editMode or not scaleGetterFn or not persistScaleFn then
-      return
-    end
-    local cur = scaleGetterFn(Addon)
-    local nextScale = cur + (delta > 0 and 0.05 or -0.05)
-    persistScaleFn(Addon, self, nextScale)
-    if Addon.Options and Addon.Options.Refresh then
-      Addon.Options.Refresh()
-    end
-  end)
-end
-
-local function setDragVisual(frame, unlocked)
-  if not frame then
-    return
-  end
-  frame:EnableMouse(unlocked and true or false)
-  if frame.EnableMouseWheel then
-    frame:EnableMouseWheel(unlocked and true or false)
-  end
-  if frame.SetBackdropColor then
-    if unlocked then
-      frame:SetBackdropColor(0.18, 0.34, 0.58, 0.65)
-    else
-      frame:SetBackdropColor(0, 0, 0, 0.45)
-    end
-  end
-end
-
-function Addon:ApplyEditDragState(unlocked)
-  local remind = self:RemindFrame()
-  if remind then
-    attachDragHandlers(remind, self.PersistRemindAnchor, self.RemindScale, self.PersistRemindScale)
-    setDragVisual(remind, unlocked)
-  end
-  local blessings = self:BlessingsFrame()
-  if blessings then
-    attachDragHandlers(blessings, self.PersistBlessingsAnchor, self.BlessingsScale, self.PersistBlessingsScale)
-    setDragVisual(blessings, unlocked)
-  end
 end
 
 function Addon:BlessingsFrame()
@@ -2094,7 +2034,8 @@ function Addon:RefreshReminders()
   if self.CollectReminders then
     rows = self:CollectReminders(facts) or {}
   end
-  if #rows == 0 and self.editMode then
+  local editMode = self.IsEditMode and self:IsEditMode() or self.editMode
+  if #rows == 0 and editMode then
     rows = {
       { id = "placeholder", text = "Missing", icon = "Interface\\Icons\\INV_Misc_QuestionMark" },
     }
@@ -2112,7 +2053,7 @@ function Addon:RefreshReminders()
 
   if blessingsFrame then
     local blessingData = self.CollectPaladinBlessings and self:CollectPaladinBlessings(facts) or nil
-    if not blessingData and self.editMode and facts.class == "PALADIN" then
+    if not blessingData and editMode and facts.class == "PALADIN" then
       blessingData = {
         paladins = { { index = 1, name = "Paladin", hex = "ffd100" } },
         rows = { { name = "Blessings", blessings = {} } },

@@ -26,6 +26,7 @@ local camelot = readAll("ShadowReminders_Camelot.toc")
 assert(toc:find("## Interface: 16001", 1, true), "base TOC must declare Interface: 16001")
 assert(toc == forever and forever == camelot, "base, Forever, and Camelot TOC files must match")
 assert(toc:find("## SavedVariables: ShadowRemindersDB", 1, true), "declares SavedVariables")
+assert(toc:find("## Dependencies: ShadowUI", 1, true), "declares ShadowUI dependency")
 assert(not toc:find("Interface: 11509", 1, true), "must not declare Era")
 assert(not toc:find("Interface: 20506", 1, true), "must not declare TBC")
 
@@ -79,7 +80,86 @@ assert(panel:find("issecrettable", 1, true), "panel guards tables with issecrett
 local init = readAll("core/init.lua")
 assert(init:find("ADDON_LOADED", 1, true), "init reads SavedVariables on ADDON_LOADED")
 
--- 5. Media exists on disk
-assert(fileExists("media/outer_shadow.tga"), "missing media/outer_shadow.tga")
+-- 5. ShadowUI extension wiring
+local fakeShadowUI = {
+  editHosts = {},
+  skinCallbacks = {},
+  optionsGroups = {},
+}
+function fakeShadowUI:ApplyLortiShadow(host, pad, size, anchor, alpha)
+  self.lastShadow = { host = host, pad = pad, size = size, anchor = anchor, alpha = alpha }
+end
+function fakeShadowUI:ApplyChatFont(fs, size)
+  self.lastFont = { fs = fs, size = size }
+end
+function fakeShadowUI:RegisterEditHost(spec)
+  self.editHosts[spec.id] = spec
+end
+function fakeShadowUI:RegisterSkinCallback(key, fn)
+  self.skinCallbacks[key] = fn
+end
+function fakeShadowUI:RegisterOptionsGroup(key, group)
+  self.optionsGroups[key] = group
+end
+function fakeShadowUI:OpenOptions(groupKey)
+  self.openedGroup = groupKey
+end
+function fakeShadowUI:NotifyOptionsChange()
+  self.notified = true
+end
+function fakeShadowUI:SetEditSession(session)
+  self.editSession = session
+  self.editMode = session == "layout"
+end
+function fakeShadowUI:ApplyEditSession(reapply)
+  self.appliedEdit = reapply
+end
+
+_G.LibStub = function(name)
+  if name == "AceAddon-3.0" then
+    return {
+      GetAddon = function(_, addon)
+        if addon == "ShadowUI" then
+          return fakeShadowUI
+        end
+      end,
+    }
+  end
+end
+
+local ns = {}
+assert(loadfile(root .. "core/init.lua"))("ShadowReminders", ns)
+assert(loadfile(root .. "ui/options.lua"))("ShadowReminders", ns)
+
+ns:RegisterWithShadowUI()
+assert(fakeShadowUI.editHosts.remind, "registers remind edit host with ShadowUI")
+assert(fakeShadowUI.editHosts.blessings, "registers blessings edit host with ShadowUI")
+assert(fakeShadowUI.editHosts.remind.hideWhenHidden == true, "remind edit host hides when frame hidden")
+assert(type(fakeShadowUI.skinCallbacks.reminders) == "function", "registers reminders skin callback")
+
+ns.Options.Init()
+assert(fakeShadowUI.optionsGroups.reminders, "registers Reminders group in /sui")
+assert(fakeShadowUI.optionsGroups.reminders.name == "Reminders", "group is named Reminders")
+assert(fakeShadowUI.optionsGroups.reminders.args.useReminders, "has Enable reminders toggle")
+assert(fakeShadowUI.optionsGroups.reminders.args.remindScale, "has Missing box scale slider")
+assert(fakeShadowUI.optionsGroups.reminders.args.blessingsScale, "has Blessings box scale slider")
+
+ns.Options.Open()
+assert(fakeShadowUI.openedGroup == "reminders", "/sremind opens /sui to reminders group")
+
+local dummyFrame = {}
+ns:ApplyShadow(dummyFrame, 4, 4, dummyFrame, 0.55)
+assert(fakeShadowUI.lastShadow and fakeShadowUI.lastShadow.host == dummyFrame,
+  "ApplyShadow delegates to ShadowUI:ApplyLortiShadow")
+
+local dummyFS = {}
+ns:ApplyChatFont(dummyFS, 12)
+assert(fakeShadowUI.lastFont and fakeShadowUI.lastFont.fs == dummyFS and fakeShadowUI.lastFont.size == 12,
+  "ApplyChatFont delegates to ShadowUI:ApplyChatFont")
+
+ns:ToggleEditMode(true)
+assert(fakeShadowUI.editMode == true and ns:IsEditMode() == true, "ToggleEditMode enters ShadowUI Layout Edit Mode")
+ns:ToggleEditMode(false)
+assert(fakeShadowUI.editMode == false and ns:IsEditMode() == false, "ToggleEditMode exits ShadowUI Layout Edit Mode")
 
 print("forever_spec OK")

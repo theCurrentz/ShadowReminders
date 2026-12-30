@@ -1,9 +1,12 @@
 --[[
-  Purpose: Bootstrap Shadow Reminders SavedVariables, slash commands, font/shadow
-           helpers, screen-relative anchor math, and unlock/move mode.
-  Deps: SavedVariables ShadowRemindersDB
-  Public: ns:GetSettings(), ns:ApplyChatFont(), ns:ApplyShadow(),
-          ns:RelativeScreenAnchor(), ns:ToggleEditMode(), ns:ResetDefaults(),
+  Purpose: Bootstrap Shadow Reminders as an optional ShadowUI extension.
+           Wires SavedVariables, ShadowUI font/Lorti shadow/Edit Mode hosts,
+           skin callbacks, /sui options group, and /sremind slash shortcuts.
+  Deps: ShadowUI (required via TOC Dependencies), SavedVariables ShadowRemindersDB
+  Public: ns:GetShadowUI(), ns:IsEditMode(), ns:GetSettings(),
+          ns:ApplyChatFont(), ns:ApplyShadow(), ns:RelativeScreenAnchor(),
+          ns:SnapVisualToGrid(), ns:RefreshUnitDragOverlays(),
+          ns:RegisterWithShadowUI(), ns:ToggleEditMode(), ns:ResetDefaults(),
           ns:Print()
 ]]
 
@@ -27,10 +30,6 @@ local DEFAULTS = {
   blessingsScale = 1,
 }
 
-local SHADOW_FILE = "Interface\\AddOns\\ShadowReminders\\media\\outer_shadow"
-local SHADOW_PAD = 4
-local SHADOW_SIZE = 5
-
 local function copyDefaults(dst, src)
   for k, v in pairs(src) do
     if dst[k] == nil then
@@ -38,6 +37,31 @@ local function copyDefaults(dst, src)
     end
   end
   return dst
+end
+
+function ns:GetShadowUI()
+  if self._shadowUI then
+    return self._shadowUI
+  end
+  if type(LibStub) == "table" or type(LibStub) == "function" then
+    local aceAddon = LibStub("AceAddon-3.0", true)
+    if aceAddon and aceAddon.GetAddon then
+      local sui = aceAddon:GetAddon("ShadowUI", true)
+      if sui then
+        self._shadowUI = sui
+        return sui
+      end
+    end
+  end
+  return nil
+end
+
+function ns:IsEditMode()
+  local sui = self:GetShadowUI()
+  if sui and sui.editMode == true then
+    return true
+  end
+  return self.editMode == true
 end
 
 function ns:Print(msg)
@@ -62,6 +86,7 @@ function ns:ResetDefaults()
   if self.RefreshReminders then
     self:RefreshReminders()
   end
+  self:RefreshUnitDragOverlays()
   if self.Options and self.Options.Refresh then
     self.Options.Refresh()
   end
@@ -69,6 +94,11 @@ function ns:ResetDefaults()
 end
 
 function ns:ApplyChatFont(fontString, size)
+  local sui = self:GetShadowUI()
+  if sui and sui.ApplyChatFont then
+    sui:ApplyChatFont(fontString, size)
+    return
+  end
   if not fontString or not fontString.SetFont then
     return
   end
@@ -93,70 +123,17 @@ function ns:ApplyChatFont(fontString, size)
 end
 
 function ns:ApplyShadow(host, pad, size, anchor, alpha)
-  if not host or not CreateFrame then
-    return
-  end
-  pad = pad or SHADOW_PAD
-  size = size or SHADOW_SIZE
-  anchor = anchor or host
-  alpha = alpha or 0.55
-  local locked = InCombatLockdown and InCombatLockdown()
-  local shadow = host.shadowRemindersDrop
-  if not shadow then
-    if locked then
-      return
-    end
-    shadow = CreateFrame("Frame", nil, host)
-    host.shadowRemindersDrop = shadow
-    shadow:SetPoint("TOPLEFT", anchor, "TOPLEFT", -pad, pad)
-    shadow:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", pad, -pad)
-    if shadow.EnableMouse then
-      shadow:EnableMouse(false)
-    end
-    local function corner(point, left, right)
-      local texture = shadow:CreateTexture(nil, "BACKGROUND")
-      texture:SetTexture(SHADOW_FILE)
-      texture:SetVertexColor(0, 0, 0, alpha)
-      texture:SetTexCoord(left, right, 0.0625, 0.9375)
-      texture:SetSize(size, size)
-      texture:SetPoint(point, shadow, point)
-      return texture
-    end
-    local tl = corner("TOPLEFT", 0.5078125, 0.6171875)
-    local tr = corner("TOPRIGHT", 0.6328125, 0.7421875)
-    local bl = corner("BOTTOMLEFT", 0.7578125, 0.8671875)
-    local br = corner("BOTTOMRIGHT", 0.8828125, 0.9921875)
-    local function side(first, firstPoint, last, lastPoint, left, right, horizontal)
-      local texture = shadow:CreateTexture(nil, "BACKGROUND")
-      texture:SetTexture(SHADOW_FILE)
-      texture:SetVertexColor(0, 0, 0, alpha)
-      if horizontal then
-        texture:SetHeight(size)
-        texture:SetTexCoord(left, 0.9375, right, 0.9375, left, 0.0625, right, 0.0625)
-        texture:SetPoint("TOPLEFT", first, firstPoint)
-        texture:SetPoint("TOPRIGHT", last, lastPoint)
-      else
-        texture:SetWidth(size)
-        texture:SetTexCoord(left, right, 0.0625, 0.9375)
-        texture:SetPoint("TOPLEFT", first, firstPoint)
-        texture:SetPoint("BOTTOMLEFT", last, lastPoint)
-      end
-      return texture
-    end
-    side(tl, "TOPRIGHT", tr, "TOPLEFT", 0.2578125, 0.3671875, true)
-    side(bl, "BOTTOMRIGHT", br, "BOTTOMLEFT", 0.3828125, 0.4921875, true)
-    side(tl, "BOTTOMLEFT", bl, "TOPLEFT", 0.0078125, 0.1171875, false)
-    side(tr, "BOTTOMRIGHT", br, "TOPRIGHT", 0.1328125, 0.2421875, false)
-  end
-  if not locked and host.GetFrameLevel and shadow.SetFrameLevel then
-    local level = host:GetFrameLevel()
-    if type(level) == "number" then
-      shadow:SetFrameLevel(math.max(0, level - 1))
-    end
+  local sui = self:GetShadowUI()
+  if sui and sui.ApplyLortiShadow then
+    return sui:ApplyLortiShadow(host, pad, size, anchor, alpha)
   end
 end
 
 function ns:RelativeScreenAnchor(x, y, width, height, screenW, screenH)
+  local sui = self:GetShadowUI()
+  if sui and sui.RelativeScreenAnchor then
+    return sui:RelativeScreenAnchor(x, y, width, height, screenW, screenH)
+  end
   screenW = (type(screenW) == "number" and screenW > 0) and screenW or 1920
   screenH = (type(screenH) == "number" and screenH > 0) and screenH or 1080
   local cx = x + (width or 0) * 0.5
@@ -190,25 +167,123 @@ function ns:RelativeScreenAnchor(x, y, width, height, screenW, screenH)
   return point, math.floor(ox + 0.5), math.floor(oy + 0.5)
 end
 
+function ns:SnapVisualToGrid(x, y, width, height)
+  local sui = self:GetShadowUI()
+  if sui and sui.SnapVisualToGrid then
+    return sui:SnapVisualToGrid(x, y, width, height)
+  end
+  return x, y
+end
+
+function ns:RefreshUnitDragOverlays()
+  local sui = self:GetShadowUI()
+  if sui and sui.RefreshUnitDragOverlays then
+    sui:RefreshUnitDragOverlays()
+  end
+end
+
+function ns:RegisterWithShadowUI()
+  if self._registeredWithShadowUI then
+    return
+  end
+  local sui = self:GetShadowUI()
+  if not sui then
+    return
+  end
+  self._registeredWithShadowUI = true
+
+  if sui.RegisterEditHost then
+    sui:RegisterEditHost({
+      id = "remind",
+      overlay = "ShadowUIRemindDrag",
+      label = "Missing",
+      scalable = true,
+      hideWhenHidden = true,
+      resolve = function()
+        if ns.RemindersEnabled and not ns:RemindersEnabled() then
+          return nil
+        end
+        if ns.RemindFrame then
+          return ns:RemindFrame()
+        end
+      end,
+      persist = function(frame)
+        if ns.PersistRemindAnchor then
+          ns:PersistRemindAnchor(frame)
+        end
+      end,
+      persistScale = function(frame, scale)
+        if ns.PersistRemindScale then
+          ns:PersistRemindScale(frame, scale)
+        end
+      end,
+    })
+    sui:RegisterEditHost({
+      id = "blessings",
+      overlay = "ShadowUIBlessingsDrag",
+      label = "Blessings",
+      scalable = true,
+      hideWhenHidden = true,
+      resolve = function()
+        if ns.RemindersEnabled and not ns:RemindersEnabled() then
+          return nil
+        end
+        if UnitClass then
+          local _, classTag = UnitClass("player")
+          if classTag ~= "PALADIN" then
+            return nil
+          end
+        end
+        if ns.BlessingsFrame then
+          return ns:BlessingsFrame()
+        end
+      end,
+      persist = function(frame)
+        if ns.PersistBlessingsAnchor then
+          ns:PersistBlessingsAnchor(frame)
+        end
+      end,
+      persistScale = function(frame, scale)
+        if ns.PersistBlessingsScale then
+          ns:PersistBlessingsScale(frame, scale)
+        end
+      end,
+    })
+  end
+
+  if sui.RegisterSkinCallback then
+    sui:RegisterSkinCallback("reminders", function()
+      if ns.RefreshReminders then
+        ns:RefreshReminders()
+      end
+    end)
+  end
+end
+
 function ns:ToggleEditMode(force)
+  local sui = self:GetShadowUI()
+  if sui and sui.SetEditSession and sui.ApplyEditSession then
+    local want
+    if force == nil then
+      want = not (sui.editMode == true)
+    else
+      want = force and true or false
+    end
+    sui:SetEditSession(want and "layout" or nil)
+    sui:ApplyEditSession(true)
+    return sui.editMode == true
+  end
+  if sui and sui.ToggleEditMode then
+    sui:ToggleEditMode()
+    return sui.editMode == true
+  end
   if force == nil then
     self.editMode = not self.editMode
   else
     self.editMode = force and true or false
   end
-  if self.ApplyEditDragState then
-    self:ApplyEditDragState(self.editMode)
-  end
   if self.RefreshReminders then
     self:RefreshReminders()
-  end
-  if self.Options and self.Options.Refresh then
-    self.Options.Refresh()
-  end
-  if self.editMode then
-    self:Print("Unlocked: drag boxes to move, mouse-wheel to scale. Run /sremind lock when done.")
-  else
-    self:Print("Locked reminder boxes.")
   end
   return self.editMode
 end
@@ -219,7 +294,9 @@ local function handleSlash(msg)
   cmd = cmd and cmd:lower() or ""
 
   if cmd == "" or cmd == "options" or cmd == "config" then
-    if ns.Options and ns.Options.Toggle then
+    if ns.Options and ns.Options.Open then
+      ns.Options.Open()
+    elseif ns.Options and ns.Options.Toggle then
       ns.Options.Toggle()
     end
     return
@@ -236,6 +313,7 @@ local function handleSlash(msg)
     local db = ns:GetSettings()
     db.useReminders = (db.useReminders == false)
     ns:RefreshReminders()
+    ns:RefreshUnitDragOverlays()
     if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     ns:Print(db.useReminders and "Reminders enabled." or "Reminders disabled.")
     return
@@ -244,6 +322,7 @@ local function handleSlash(msg)
     local db = ns:GetSettings()
     db.useReminders = true
     ns:RefreshReminders()
+    ns:RefreshUnitDragOverlays()
     if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     ns:Print("Reminders enabled.")
     return
@@ -252,6 +331,7 @@ local function handleSlash(msg)
     local db = ns:GetSettings()
     db.useReminders = false
     ns:RefreshReminders()
+    ns:RefreshUnitDragOverlays()
     if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
     ns:Print("Reminders disabled.")
     return
@@ -259,13 +339,12 @@ local function handleSlash(msg)
   if cmd == "scale" then
     local val = tonumber(rest)
     if val then
-      local wasEdit = ns.editMode
-      ns.editMode = true
       local frame = ns:RemindFrame()
       if frame then
-        ns:PersistRemindScale(frame, val)
+        ns:PersistRemindScale(frame, val, true)
+      else
+        ns:GetSettings().remindScale = val
       end
-      ns.editMode = wasEdit
       ns:RefreshReminders()
       if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
       ns:Print(string.format("Missing box scale set to %.2f.", ns:RemindScale()))
@@ -278,13 +357,12 @@ local function handleSlash(msg)
     local sub, num = rest:match("^(%S+)%s*(.*)$")
     local val = tonumber(num) or tonumber(sub)
     if val then
-      local wasEdit = ns.editMode
-      ns.editMode = true
       local frame = ns:BlessingsFrame()
       if frame then
-        ns:PersistBlessingsScale(frame, val)
+        ns:PersistBlessingsScale(frame, val, true)
+      else
+        ns:GetSettings().blessingsScale = val
       end
-      ns.editMode = wasEdit
       ns:RefreshReminders()
       if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
       ns:Print(string.format("Blessings box scale set to %.2f.", ns:BlessingsScale()))
@@ -299,14 +377,14 @@ local function handleSlash(msg)
   end
   if cmd == "status" then
     local db = ns:GetSettings()
-    ns:Print(string.format("enabled=%s, locked=%s, scale=%.2f, blessingsScale=%.2f",
+    ns:Print(string.format("enabled=%s, editMode=%s, scale=%.2f, blessingsScale=%.2f",
       tostring(db.useReminders ~= false),
-      tostring(not ns.editMode),
+      tostring(ns:IsEditMode()),
       ns:RemindScale(),
       ns:BlessingsScale()))
     return
   end
-  ns:Print("Commands: /sremind | unlock | lock | toggle | on | off | scale <0.5-2.5> | blessings <0.5-2.5> | reset | status")
+  ns:Print("Commands: /sremind | edit | lock | toggle | on | off | scale <0.5-2.5> | blessings <0.5-2.5> | reset | status")
 end
 
 if CreateFrame then
@@ -319,6 +397,7 @@ if CreateFrame then
         ShadowRemindersDB = {}
       end
       ns.db = copyDefaults(ShadowRemindersDB, DEFAULTS)
+      ns:RegisterWithShadowUI()
       if ns.Options and ns.Options.Init then
         ns.Options.Init(ns.db)
       end
